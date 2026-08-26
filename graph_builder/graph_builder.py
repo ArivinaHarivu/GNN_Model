@@ -51,9 +51,10 @@ class GraphBuilder:
       shape ``(E, 4)``.
     - **Global features** (``data.u``): [total_load_magnitude] —
       shape ``(1, 1)``.
-    - **Element connectivity** (``data.elem_conn``): shape ``(E_elem, 4)``
-      for tetrahedral meshes. Node indices are auto-incremented by the
-      PyG DataLoader when batching (see ``MeshData.__inc__``).
+    - **Element connectivity** (``data.elem_conn``): shape ``(E_elem, 10)``
+      for tet10 (quadratic tetrahedral) meshes. Node indices are
+      auto-incremented by the PyG DataLoader when batching
+      (see ``MeshData.__inc__``).
     - **Targets** (optional): ``data.y_displacement``,
       ``data.y_stress``, etc. — from ``mesh.mesh_metadata["targets"]``.
 
@@ -109,19 +110,19 @@ class GraphBuilder:
 
         # ----- Element connectivity (for vectorised B-matrix strain) -----
         # Concatenate connectivity from all element blocks.
-        # For the synthetic dataset this is exclusively tetra (4 nodes/elem).
-        # Mixed-type meshes (e.g. hex + tetra) are not yet supported here;
+        # For the synthetic dataset this is exclusively tetra10 (10 nodes/elem).
+        # Mixed-type meshes (e.g. hex + tetra10) are not yet supported here;
         # they will raise a shape mismatch when stacked — add a filter if
         # needed in future.
         elem_conn_list = [
             block.connectivity for block in mesh.elements
-            if block.connectivity.shape[1] == 4  # tetra only for v1
+            if block.connectivity.shape[1] == 10  # tetra10 only
         ]
         if elem_conn_list:
-            elem_conn_np = np.concatenate(elem_conn_list, axis=0)  # (E_elem, 4)
+            elem_conn_np = np.concatenate(elem_conn_list, axis=0)  # (E_elem, 10)
             elem_conn = torch.as_tensor(elem_conn_np, dtype=torch.long)
         else:
-            elem_conn = torch.zeros((0, 4), dtype=torch.long)
+            elem_conn = torch.zeros((0, 10), dtype=torch.long)
 
         # ----- Construct MeshData object -----
         data = MeshData(

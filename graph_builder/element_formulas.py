@@ -18,6 +18,7 @@ Supported element types:
     - triangle  (2D CST — constant strain triangle)
     - quad      (2D bilinear, centroid evaluation)
     - tetra     (3D linear — constant strain tetrahedron)
+    - tetra10   (3D quadratic 10-node tetrahedron, centroid evaluation)
     - hexahedron (3D trilinear, centroid evaluation)
 
 This module is NumPy-only. See ADR-005 decision #2.
@@ -209,6 +210,95 @@ def _b_matrix_tetra(node_coords: np.ndarray) -> np.ndarray:
     return _isoparametric_b_matrix_3d(node_coords, dN_dxi)
 
 
+def _b_matrix_tetra10(node_coords: np.ndarray) -> np.ndarray:
+    """
+    B-matrix for a 3D quadratic tetrahedron (10-node), evaluated at
+    the centroid (ξ = η = ζ = 1/4).
+
+    The 10 shape functions for the quadratic tetrahedron are:
+        L1 = 1 - ξ - η - ζ  (barycentric coordinate for node 0)
+        L2 = ξ               (barycentric coordinate for node 1)
+        L3 = η               (barycentric coordinate for node 2)
+        L4 = ζ               (barycentric coordinate for node 3)
+
+    Corner nodes (0-3):
+        N1 = L1(2L1 - 1),  N2 = L2(2L2 - 1),
+        N3 = L3(2L3 - 1),  N4 = L4(2L4 - 1)
+
+    Mid-edge nodes (4-9, VTK/meshio ordering):
+        N5 = 4 L1 L2,   (edge 0-1)
+        N6 = 4 L2 L3,   (edge 1-2)
+        N7 = 4 L1 L3,   (edge 0-2)
+        N8 = 4 L1 L4,   (edge 0-3)
+        N9 = 4 L2 L4,   (edge 1-3)
+        N10 = 4 L3 L4   (edge 2-3)
+
+    At the centroid (L1 = L2 = L3 = L4 = 1/4), corner shape function
+    derivatives are identically zero (∂Ni/∂L_i = 4L_i - 1 = 0).
+    Because quadratic tet strain fields are linear, the centroid evaluation
+    is algebraically identical to the 4-point Gauss volume average:
+        \\bar{ε} = (1/V) \\int_V ε dV ≡ ε(centroid).
+    Thus, any cell-averaged (DG0) strain representation is independent of
+    corner node displacements, which are supervised via nodal displacement
+    loss L_u (see ADR-008).
+
+    Parameters
+    ----------
+    node_coords : np.ndarray
+        Shape ``(10, 3)``.
+
+    Returns
+    -------
+    np.ndarray
+        B-matrix, shape ``(6, 30)``.
+    """
+    # Centroid in barycentric coordinates: L1=L2=L3=L4 = 1/4
+    # dN/dξ evaluated at centroid, shape (10, 3)
+    # Columns are [∂N/∂ξ, ∂N/∂η, ∂N/∂ζ]
+    #
+    # Corner node derivatives (dNi/dξj):
+    #   dN1/dξ = 4L1 - 1 (times -1 for chain rule on L1)
+    #   At centroid (L_all=1/4): 4*0.25-1 = 0  →  dN1/dξ = 0*(-1) = 0
+    #   Wait — let's be precise:
+    #   N1 = L1(2L1-1), L1 = 1-ξ-η-ζ
+    #   ∂N1/∂ξ = (2L1-1)·(-1) + L1·2·(-1) = -(2L1-1) - 2L1 = -(4L1-1)
+    #   At centroid: -(4·0.25 - 1) = 0
+    #   Similarly for N2: N2 = L2(2L2-1), L2 = ξ
+    #   ∂N2/∂ξ = (2L2-1) + 2L2 = 4L2-1
+    #   At centroid: 4·0.25 - 1 = 0
+    #   So all corner node derivatives are ZERO at centroid.
+    #
+    # Mid-edge node derivatives:
+    #   N5 = 4L1L2 = 4(1-ξ-η-ζ)ξ
+    #   ∂N5/∂ξ = 4(1-2ξ-η-ζ) = 4(L1-L2)  →  at centroid: 4(0.25-0.25)=0
+    #   ∂N5/∂η = 4(-ξ)        = -4L2      →  at centroid: -4·0.25 = -1
+    #   ∂N5/∂ζ = 4(-ξ)        = -4L2      →  at centroid: -4·0.25 = -1
+    #
+    # Systematic derivation for all 10 nodes at centroid:
+    dN_dxi = np.array([
+        # Corner nodes: all zero at centroid
+        [ 0.0,  0.0,  0.0],  # N1: L1(2L1-1), derivatives -(4L1-1)·∂L1/∂ξ_j
+        [ 0.0,  0.0,  0.0],  # N2: L2(2L2-1)
+        [ 0.0,  0.0,  0.0],  # N3: L3(2L3-1)
+        [ 0.0,  0.0,  0.0],  # N4: L4(2L4-1)
+        # Mid-edge nodes at centroid (L_all = 1/4)
+        # N5 = 4L1L2: ∂/∂ξ=4(L1-L2)=0, ∂/∂η=-4L2=-1, ∂/∂ζ=-4L2=-1
+        [ 0.0, -1.0, -1.0],  # N5 (edge 0-1)
+        # N6 = 4L2L3: ∂/∂ξ=4L3=1, ∂/∂η=4L2=1, ∂/∂ζ=0
+        [ 1.0,  1.0,  0.0],  # N6 (edge 1-2)
+        # N7 = 4L1L3: ∂/∂ξ=-4L3=-1, ∂/∂η=4(L1-L3)=0, ∂/∂ζ=-4L3=-1
+        [-1.0,  0.0, -1.0],  # N7 (edge 0-2)
+        # N8 = 4L1L4: ∂/∂ξ=-4L4=-1, ∂/∂η=-4L4=-1, ∂/∂ζ=4(L1-L4)=0
+        [-1.0, -1.0,  0.0],  # N8 (edge 0-3)
+        # N9 = 4L2L4: ∂/∂ξ=4L4=1, ∂/∂η=0, ∂/∂ζ=4L2=1
+        [ 1.0,  0.0,  1.0],  # N9 (edge 1-3)
+        # N10 = 4L3L4: ∂/∂ξ=0, ∂/∂η=4L4=1, ∂/∂ζ=4L3=1
+        [ 0.0,  1.0,  1.0],  # N10 (edge 2-3)
+    ], dtype=np.float64)
+
+    return _isoparametric_b_matrix_3d(node_coords, dN_dxi)
+
+
 def _b_matrix_hexahedron(node_coords: np.ndarray) -> np.ndarray:
     """
     B-matrix for a 3D trilinear hexahedron (8-node), evaluated at
@@ -249,6 +339,7 @@ _B_MATRIX_REGISTRY: Dict[str, BMatrixFn] = {
     "triangle": _b_matrix_triangle,
     "quad": _b_matrix_quad,
     "tetra": _b_matrix_tetra,
+    "tetra10": _b_matrix_tetra10,
     "hexahedron": _b_matrix_hexahedron,
 }
 

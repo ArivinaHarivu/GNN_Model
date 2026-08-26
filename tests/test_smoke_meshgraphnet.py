@@ -15,21 +15,21 @@ from graph_builder.mesh_data import MeshData
 from models import MeshGraphNet, MeshGraphNetLoss
 
 
-def make_synthetic_data(N=20, E_edges=60, E_elem=10):
+def make_synthetic_data(N=20, E_edges=60, E_elem=5):
     """Create a minimal synthetic MeshData graph for testing.
 
     Uses a grid of node positions and constructs valid (non-degenerate)
-    tetrahedra by picking 4 distinct nodes with non-zero volume.
+    tet10 elements by picking 10 distinct nodes per element.
     """
     # Create a small 3D grid of positions to avoid degenerate tetrahedra
     pos = torch.randn(N, 3) * 10.0  # spread out to avoid near-singular Jacobians
 
-    # Build valid tetrahedra: pick 4 distinct nodes per element
+    # Build valid tet10 elements: pick 10 distinct nodes per element
     # Using modular arithmetic to ensure distinct indices
-    elem_conn = torch.zeros(E_elem, 4, dtype=torch.long)
+    elem_conn = torch.zeros(E_elem, 10, dtype=torch.long)
     for i in range(E_elem):
-        base = i % (N - 3)
-        elem_conn[i] = torch.tensor([base, base + 1, base + 2, base + 3])
+        base = i % (N - 9)
+        elem_conn[i] = torch.arange(base, base + 10)
 
     return MeshData(
         x=torch.randn(N, 8),

@@ -146,7 +146,7 @@ class MeshGraphNet(nn.Module):
             - ``u``          (B_graphs, global_in_dim) global features
             - ``edge_index`` (2, E)
             - ``pos``        (N, 3)               node coordinates
-            - ``elem_conn``  (E_elem, 4)           element connectivity
+            - ``elem_conn``  (E_elem, 10)          element connectivity
             - ``batch``      (N,)                  node-to-graph mapping
                              (added automatically by PyG DataLoader)
 

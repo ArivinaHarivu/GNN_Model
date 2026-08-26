@@ -12,7 +12,7 @@ format-specific logic.
 Expected HDF5 keys
 -------------------
 Vertices      (N, 3)      float64   Node coordinates
-Facets        (E, 4)      int32     Tetrahedral connectivity (0-based)
+Facets        (E, 10)     int32     Tet10 connectivity, 10-node (0-based)
 Fixed_Facet   (N, 2)      int64     Per-node boundary-condition flags
 Load_Class    (1,)        bytes     "small_Load" | "medium_Load" | "large_Load"
 u             (N, 3)      float64   Displacement (target)
@@ -137,7 +137,7 @@ class H5Parser(BaseParser):
                 )
                 field_data["load_class"] = load_class
 
-        cells = [meshio.CellBlock("tetra", connectivity)]
+        cells = [meshio.CellBlock("tetra10", connectivity)]
 
         return meshio.Mesh(
             points=points,
