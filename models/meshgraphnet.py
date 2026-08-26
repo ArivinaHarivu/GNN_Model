@@ -178,7 +178,17 @@ class MeshGraphNet(nn.Module):
         # The updated global state is intentionally discarded: nothing
         # downstream of the processor consumes it. The displacement
         # decoder and stress_net operate on node/edge embeddings only.
-        h, e, _u_final = self.processor(h, e, data.edge_index, u, batch)
+        if self.training and h.requires_grad:
+            import torch.utils.checkpoint as checkpoint
+
+            def proc_forward(h_, e_, u_):
+                return self.processor(h_, e_, data.edge_index, u_, batch)
+
+            h, e, _u_final = checkpoint.checkpoint(
+                proc_forward, h, e, u, use_reentrant=False
+            )
+        else:
+            h, e, _u_final = self.processor(h, e, data.edge_index, u, batch)
 
         # ------------------------------------------------------------------
         # 3. Predict displacement
