@@ -81,4 +81,7 @@ class MLP(nn.Module):
         torch.Tensor
             Output tensor of shape ``(..., out_dim)``.
         """
+        if x.dim() == 2 and x.size(0) > 100000:
+            chunks = [self.net(chunk) for chunk in torch.split(x, 100000, dim=0)]
+            return torch.cat(chunks, dim=0)
         return self.net(x)

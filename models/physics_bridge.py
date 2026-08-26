@@ -220,32 +220,37 @@ def compute_nodal_strain(
 
     dn_ref_all = _DN_REF_ALL.to(device=device, dtype=dtype)  # (10, 10, 3)
 
-    elem_pos = pos[elem_conn]  # (E, 10, 3)
-    elem_u = u_pred[elem_conn]  # (E, 10, 3)
-
-    # Jacobian at each of the 10 evaluation points, for every element:
-    # J[e, k, a, b] = d(x_a) / d(nat_b), evaluated at eval-point k
-    #              = sum_i dNi/d(nat_b)|_k * elem_pos[e, i, a]
-    J = torch.einsum("kib,eia->ekab", dn_ref_all, elem_pos)  # (E, 10, 3, 3)
-
-    J_inv = torch.linalg.pinv(J)  # (E, 10, 3, 3), pinv for singular robustness
-
-    # dNi/dx_a = sum_b (J^{-1})[b, a] * dNi/d(nat_b)
-    dn_phys = torch.einsum("ekba,kib->ekia", J_inv, dn_ref_all)  # (E, 10, 10, 3)
-
-    # Local strain at each of the 10 eval points, per element:
-    B = _voigt_b_rows(dn_phys)  # (E, 10, 6, 30)
-    u_flat = elem_u.reshape(E, 1, 30, 1).expand(E, 10, 30, 1)  # broadcast over k
-    eps_local = torch.matmul(B, u_flat).squeeze(-1)  # (E, 10, 6)
-
-    # Scatter-average: eval point k in element e is global node elem_conn[e, k].
-    flat_idx = elem_conn.reshape(-1)  # (E*10,)
-    flat_eps = eps_local.reshape(-1, 6)  # (E*10, 6)
-
     eps_sum = pos.new_zeros(N, 6)
     counts = pos.new_zeros(N, 1)
-    eps_sum.index_add_(0, flat_idx, flat_eps)
-    counts.index_add_(0, flat_idx, pos.new_ones(flat_idx.shape[0], 1))
+
+    if E == 0:
+        return eps_sum
+
+    # Process elements in chunks of 25,000 to cap B-matrix memory on dense meshes
+    chunk_size = 25000
+    for start_idx in range(0, E, chunk_size):
+        end_idx = min(start_idx + chunk_size, E)
+        chunk_conn = elem_conn[start_idx:end_idx]
+        E_c = chunk_conn.shape[0]
+
+        elem_pos = pos[chunk_conn]  # (E_c, 10, 3)
+        elem_u = u_pred[chunk_conn]  # (E_c, 10, 3)
+
+        # Jacobian at each of the 10 evaluation points
+        J = torch.einsum("kib,eia->ekab", dn_ref_all, elem_pos)  # (E_c, 10, 3, 3)
+        J_inv = torch.linalg.pinv(J)  # (E_c, 10, 3, 3)
+
+        dn_phys = torch.einsum("ekba,kib->ekia", J_inv, dn_ref_all)  # (E_c, 10, 10, 3)
+        B = _voigt_b_rows(dn_phys)  # (E_c, 10, 6, 30)
+
+        u_flat = elem_u.reshape(E_c, 1, 30, 1).expand(E_c, 10, 30, 1)
+        eps_local = torch.matmul(B, u_flat).squeeze(-1)  # (E_c, 10, 6)
+
+        flat_idx = chunk_conn.reshape(-1)
+        flat_eps = eps_local.reshape(-1, 6)
+
+        eps_sum.index_add_(0, flat_idx, flat_eps)
+        counts.index_add_(0, flat_idx, pos.new_ones(flat_idx.shape[0], 1))
 
     counts = counts.clamp_min(1.0)
     eps_nodal = eps_sum / counts
