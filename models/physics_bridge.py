@@ -343,7 +343,8 @@ class PhysicsBridge(nn.Module):
 
         Detaches ``u_pred`` internally per ADR-005.
         """
-        return compute_nodal_strain(pos, elem_conn, u_pred.detach())
+        with torch.no_grad():
+            return compute_nodal_strain(pos, elem_conn, u_pred.detach())
 
     def compute_vm_sf(
         self, sigma_pred: torch.Tensor,
