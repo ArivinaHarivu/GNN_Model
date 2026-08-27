@@ -1,0 +1,130 @@
+"""
+[BACKUP / LEGACY] physics_bridge_centroid.py.bak
+
+This is the previous centroid-evaluated B-matrix implementation kept for reference and rollback.
+It is saved with a .bak extension so Python will not import it.
+"""
+
+from typing import Tuple
+
+import torch
+import torch.nn as nn
+
+from models.differentiable_postprocess import safety_factor_torch, von_mises_torch
+
+
+_TETRA10_DN_DXI = torch.tensor(
+    [
+        # Corner nodes — all zero at centroid
+        [ 0.0,  0.0,  0.0],  # N1
+        [ 0.0,  0.0,  0.0],  # N2
+        [ 0.0,  0.0,  0.0],  # N3
+        [ 0.0,  0.0,  0.0],  # N4
+        # Mid-edge nodes
+        [ 0.0, -1.0, -1.0],  # N5  (edge 0-1)
+        [ 1.0,  1.0,  0.0],  # N6  (edge 1-2)
+        [-1.0,  0.0, -1.0],  # N7  (edge 0-2)
+        [-1.0, -1.0,  0.0],  # N8  (edge 0-3)
+        [ 1.0,  0.0,  1.0],  # N9  (edge 1-3)
+        [ 0.0,  1.0,  1.0],  # N10 (edge 2-3)
+    ],
+    dtype=torch.float32,
+)
+
+
+class PhysicsBridge(nn.Module):
+    def __init__(self, E: float, nu: float, yield_strength: float) -> None:
+        super().__init__()
+        self.register_buffer("_E", torch.tensor(E, dtype=torch.float32))
+        self.register_buffer("_nu", torch.tensor(nu, dtype=torch.float32))
+        self.yield_strength = float(yield_strength)
+
+    def compute_strain(
+        self,
+        u_pred: torch.Tensor,
+        pos: torch.Tensor,
+        elem_conn: torch.Tensor,
+    ) -> torch.Tensor:
+        return _compute_tetra10_strain(u_pred.detach(), pos, elem_conn)
+
+    def compute_vm_sf(
+        self,
+        sigma_pred: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        vm = von_mises_torch(sigma_pred)
+        sf = safety_factor_torch(vm, self.yield_strength)
+        return vm, sf
+
+    def forward(
+        self,
+        u_pred: torch.Tensor,
+        pos: torch.Tensor,
+        elem_conn: torch.Tensor,
+        sigma_pred: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        eps_physics = self.compute_strain(u_pred, pos, elem_conn)
+        vm, sf = self.compute_vm_sf(sigma_pred)
+        return eps_physics, vm, sf
+
+
+_NPE = 10
+
+
+def _compute_tetra10_strain(
+    u: torch.Tensor,
+    pos: torch.Tensor,
+    elem_conn: torch.Tensor,
+) -> torch.Tensor:
+    if elem_conn.shape[0] == 0:
+        return torch.zeros(u.shape[0], 6, dtype=u.dtype, device=u.device)
+
+    E_elem = elem_conn.shape[0]
+    device = u.device
+    dtype = u.dtype
+
+    dN_dxi = _TETRA10_DN_DXI.to(device=device, dtype=dtype)  # (10, 3)
+    elem_pos = pos[elem_conn]
+    J = torch.einsum("ki,ekj->eij", dN_dxi, elem_pos)
+    J_inv = torch.linalg.pinv(J)
+    dN_dx = torch.einsum("ki,eij->ekj", dN_dxi, J_inv)
+    elem_u = u[elem_conn]
+
+    B = torch.zeros(E_elem, 6, 3 * _NPE, dtype=dtype, device=device)
+    for i in range(_NPE):
+        dNi_dx = dN_dx[:, i, 0]
+        dNi_dy = dN_dx[:, i, 1]
+        dNi_dz = dN_dx[:, i, 2]
+        c = 3 * i
+        B[:, 0, c] = dNi_dx
+        B[:, 1, c + 1] = dNi_dy
+        B[:, 2, c + 2] = dNi_dz
+        B[:, 3, c] = dNi_dy
+        B[:, 3, c + 1] = dNi_dx
+        B[:, 4, c + 1] = dNi_dz
+        B[:, 4, c + 2] = dNi_dy
+        B[:, 5, c] = dNi_dz
+        B[:, 5, c + 2] = dNi_dx
+
+    u_flat = elem_u.reshape(E_elem, 3 * _NPE)
+    eps_elem = torch.einsum("eij,ej->ei", B, u_flat)
+
+    N = u.shape[0]
+    strain_sum = torch.zeros(N, 6, dtype=dtype, device=device)
+    count = torch.zeros(N, dtype=dtype, device=device)
+
+    flat_conn = elem_conn.reshape(-1)
+    flat_eps = eps_elem.unsqueeze(1).expand(-1, _NPE, -1).reshape(-1, 6)
+
+    strain_sum.scatter_add_(
+        0,
+        flat_conn.unsqueeze(-1).expand(-1, 6),
+        flat_eps,
+    )
+    count.scatter_add_(
+        0,
+        flat_conn,
+        torch.ones(E_elem * _NPE, dtype=dtype, device=device),
+    )
+
+    eps_nodal = strain_sum / count.unsqueeze(-1).clamp(min=1.0)
+    return eps_nodal

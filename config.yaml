@@ -1,0 +1,26 @@
+# MeshGraphNet Configuration
+# All feature dimensions and training hyperparameters are centralised here
+# so that encoder/processor/decoder can be reconfigured without touching code.
+
+model:
+  node_in_dim: 8          # [x, y, z, is_interior, is_boundary, is_load, hops_fixed, hops_load]
+  edge_in_dim: 4          # [dx, dy, dz, length]
+  global_in_dim: 1        # [total_load_magnitude]
+  hidden_dim: 128         # shared embedding dimension across all components
+  num_processor_layers: 15
+  stress_net_local_mp_layers: 3
+
+training:
+  lr: 1.0e-3
+  grad_clip_norm: 1.0
+  loss_weights:
+    u: 1.0
+    sigma: 0.5
+    eps: 0.3
+    eps_corr: 0.3         # L2 penalty on delta_eps magnitude
+    vm: 0.2
+
+material:
+  E: 210.0e9              # Young's modulus (Pa) — steel
+  nu: 0.3                 # Poisson's ratio
+  yield_strength: 420.0e6 # Yield strength (Pa)
