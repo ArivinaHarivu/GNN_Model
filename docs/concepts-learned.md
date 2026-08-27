@@ -29,3 +29,9 @@ Running glossary of principles/patterns taught during code reviews. One line eac
  
 - **Linear exactness & corner-node insensitivity of cell-averaged Tet10 strain** — seen in: `element_formulas.py` (`_b_matrix_tetra10`), `ADR-008` — why it mattered: corner shape function derivatives vanish at the barycentric centroid ($4L_i - 1 = 0$ at $L_i = 1/4$). Because quadratic tet strain is linear, volume-averaged strain is exact at the centroid, making any single-value element-average (DG0) strain mathematically independent of corner node displacements. Corner nodes remain supervised by the kinematic loss $\mathcal{L}_u$, while element physics checks operate on mid-edge driven element averages.
 
+- **Memento pattern & Zero-I/O Resumable Sampling** — seen in: `trainer.py` and `dataloader.py` (`ResumableBatchSampler`) — why it mattered: in cloud training environments (Colab/SLURM/Spot GPUs), interruptions are frequent. Encapsulating the full trainer snapshot (weights, Adam moments, loss balancer EMAs, in-epoch accumulators, and RNG states) paired with index-level batch slicing enables instantaneous restart from the exact batch without re-reading or re-processing completed samples from disk.
+
+- **Worker-Process Isolation & Sample-Level RNG Determinism (`SeedSequence`)** — seen in: `dataloader.py` (`sample_generator`) — why it mattered: PyTorch worker processes are isolated and prefetch asynchronously. Global RNG states cannot be synchronized across worker crashes or hardware changes (`num_workers`). Formulating per-sample augmentations as a pure, deterministic function $f(\text{seed}, \text{epoch}, \text{sample\_id})$ guarantees bit-for-bit reproducibility across interrupted and resumed runs.
+
+
+
