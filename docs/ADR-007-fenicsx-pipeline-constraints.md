@@ -31,13 +31,22 @@ from legacy SFEM files. No new parser class needed.
 | Key | Shape | Dtype | Description |
 |-----|-------|-------|-------------|
 | `Vertices` | `(N, 3)` | float64 | Node coordinates |
-| `Facets` | `(E, 4)` | int64 | Tetrahedral connectivity (corner nodes only) |
-| `Fixed_Facet` | `(N, 2)` | int64 | BC flags (col 0 = fixed, col 1 = surface) |
-| `Load_Class` | `(1,)` | bytes | Magnitude class string |
+| `Facets_tet10` | `(E, 10)` | int64 | Tet10 element connectivity (see ADR-008) |
+| `IsFixed` | `(N,)` | float64 | Mechanical constraint flag (0/1) |
+| `IsLoaded` | `(N,)` | float64 | Applied traction flag (0/1) |
+| `IsSurfaceNode` | `(N,)` | float64 | Surface membership flag (0/1) |
+| `LoadForces` | `(N, 3)` | float64 | Per-node applied force vector |
 | `u` | `(N, 3)` | float64 | Displacement field |
-| `Strain` | `(N, 6)` | float64 | Strain in Voigt: `[exx, eyy, ezz, gxy, gyz, gxz]` |
-| `StressTensor` | `(N, 3, 3)` | float64 | Full symmetric stress tensor |
-| `VonMises` | `(N, 1)` | float64 | Von Mises equivalent stress |
+| `StressVoigt` | `(N, 6)` | float64 | Stress in Voigt: `[xx, yy, zz, xy, yz, xz]` |
+| `VonMises` | `(N,)` | float64 | Von Mises equivalent stress |
+
+> **Note (2026-09-01):** The original schema listed `Facets (E, 4)`,
+> `Fixed_Facet (N, 2)`, `Strain (N, 6)`, and `StressTensor (N, 3, 3)`.
+> Per ADR-008, connectivity is now tet10 `(E, 10)` via `Facets_tet10`.
+> Boundary flags are split into separate per-node arrays. Stress is
+> stored in Voigt form directly (`StressVoigt`). Strain is derived at
+> training time via inverse Hooke's law (see ADR-009, Decision 2 note
+> in dataloader).
 
 **Voigt order matches the project-wide convention:**
 `[xx, yy, zz, xy, yz, xz]` (see ARCHITECTURE.md).
@@ -45,6 +54,7 @@ from legacy SFEM files. No new parser class needed.
 **Shear convention:** Engineering shear strain (`gamma = 2 * epsilon_ij`)
 for off-diagonal components, matching the B-matrix output in
 `physics_bridge.py` and `element_formulas.py`.
+
 
 ---
 

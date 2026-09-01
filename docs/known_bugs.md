@@ -72,3 +72,32 @@ Track known issues here instead of losing them in chat history.
 - **Impact:** Cannot train the ADR-005 physics-informed cascade (Decoder B)
   against SFEM data. Must use a different dataset for cascade validation.
 - **Status:** documented (ADR-006), awaiting dataset decision
+
+## [OPEN] Silent loss deactivation when target keys are missing
+- **Severity:** Medium
+- **Where:** `gnn_bridge/trainer.py` → `_extract_targets()`, `models/loss.py`
+- **Symptom:** If an H5 file is missing a target field (e.g. no `StressVoigt`),
+  `_extract_targets()` simply doesn't add `"sigma"` to the targets dict.
+  `loss.py` then skips the corresponding MSE term (returns 0.0) with **no
+  warning or error**. Training appears to run normally but entire loss
+  branches (stress, strain, von Mises) may be silently dead.
+- **Suggested fix:** At the start of training (first batch), log which
+  target keys are present and which loss terms are active. Optionally
+  raise a warning if a weighted loss term has no corresponding target.
+- **Status:** open
+
+## [OPEN] ReduceLROnPlateau may trigger during LR warmup
+- **Severity:** Medium
+- **Where:** `gnn_bridge/trainer.py` — scheduler patience vs warmup interaction
+- **Symptom:** The `ReduceLROnPlateau` scheduler starts counting patience
+  from step 0, including during the warmup phase (first 400 steps by
+  default). During warmup, LR is intentionally tiny (1e-6 → 1e-3), so
+  validation loss will naturally plateau or appear "stuck." If the
+  scheduler's patience (in epochs) is short enough, it can trigger a
+  premature LR reduction *before* the model has even reached the target
+  learning rate.
+- **Suggested fix:** Either disable `ReduceLROnPlateau` steps during
+  warmup (skip `scheduler.step()` calls while `global_step < warmup_steps`),
+  or set patience high enough that warmup completes before the first
+  patience window closes.
+- **Status:** open
