@@ -3,7 +3,7 @@
 # so that encoder/processor/decoder can be reconfigured without touching code.
 
 model:
-  node_in_dim: 8          # [x, y, z, is_interior, is_boundary, is_load, hops_fixed, hops_load]
+  node_in_dim: 11         # [x, y, z, is_fixed, is_loaded, is_surface, hops_fixed, hops_load, Fx, Fy, Fz]
   edge_in_dim: 4          # [dx, dy, dz, length]
   global_in_dim: 1        # [total_load_magnitude]
   hidden_dim: 128         # shared embedding dimension across all components

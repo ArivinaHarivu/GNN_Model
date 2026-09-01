@@ -62,9 +62,9 @@ class MeshGraphNet(nn.Module):
     Parameters
     ----------
     node_in_dim : int
-        Dimension of raw node features. Default 8 (after hop-feature
-        addition: x, y, z, is_interior, is_boundary, is_load,
-        hops_to_fixed, hops_to_load).
+        Dimension of raw node features. Default 11 (from training
+        pipeline dataloader: x, y, z, is_fixed, is_loaded, is_surface,
+        hops_to_fixed, hops_to_load, Fx, Fy, Fz).
     edge_in_dim : int
         Dimension of raw edge features. Default 4 (dx, dy, dz, length).
     global_in_dim : int
@@ -87,7 +87,7 @@ class MeshGraphNet(nn.Module):
 
     def __init__(
         self,
-        node_in_dim: int = 8,
+        node_in_dim: int = 11,
         edge_in_dim: int = 4,
         global_in_dim: int = 1,
         hidden_dim: int = 128,

@@ -9,11 +9,11 @@ original MeshGraphNet paper, separate encoders are used for nodes, edges,
 and the graph-level global attribute.
 
 Input dimensions are set via config and must match the feature vectors
-produced by ``graph_builder/feature_extraction.py``:
-    - Node:   [x, y, z, is_interior, is_boundary, is_load,
-               hops_to_nearest_fixed, hops_to_nearest_loaded]  → (N, 8)
-    - Edge:   [dx, dy, dz, length]                             → (E, 4)
-    - Global: [total_load_magnitude]                           → (1, 1)
+produced by the training pipeline's dataloader:
+    - Node:   [x, y, z, is_fixed, is_loaded, is_surface,
+               hops_to_fixed, hops_to_load, Fx, Fy, Fz]        → (N, 11)
+    - Edge:   [dx, dy, dz, length]                              → (E, 4)
+    - Global: [total_load_magnitude]                             → (1, 1)
 """
 
 import torch
