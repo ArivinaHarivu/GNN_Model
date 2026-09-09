@@ -21,6 +21,6 @@ training:
     vm: 0.2
 
 material:
-  E: 210.0e9              # Young's modulus (Pa) — steel
+  E: 210.0e+9             # Young's modulus (Pa) — steel
   nu: 0.3                 # Poisson's ratio
-  yield_strength: 420.0e6 # Yield strength (Pa)
+  yield_strength: 420.0e+6 # Yield strength (Pa)
