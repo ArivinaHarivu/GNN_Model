@@ -157,6 +157,7 @@ class MeshGraphNet(nn.Module):
             ``sigma_pred``    (N, 6)   stress (Voigt)
             ``eps_corrected`` (N, 6)   corrected strain (Voigt)
             ``delta_eps``     (N, 6)   raw strain correction
+            ``eps_physics``   (N, 6)   physics-only strain from B-matrix (detached)
             ``vm``            (N,)     von Mises stress
             ``sf``            (N,)     safety factor
         """
@@ -220,6 +221,7 @@ class MeshGraphNet(nn.Module):
             "sigma_pred": sigma_pred,
             "eps_corrected": eps_corrected,
             "delta_eps": delta_eps,
+            "eps_physics": eps_physics,
             "vm": vm,
             "sf": sf,
         }
